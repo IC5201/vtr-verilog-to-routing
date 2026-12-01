@@ -35,8 +35,10 @@
 
 // Forward declarations
 struct PartialPlacement;
+struct t_ap_eplace_opts;
 class APNetlist;
 class AtomNetlist;
+class FlatPlacementDensityManager;
 class PreClusterTimingManager;
 
 /**
@@ -107,6 +109,24 @@ class AnalyticalSolver {
      *      The timing manager which manages the criticalities of the nets.
      */
     virtual void update_net_weights(const PreClusterTimingManager& pre_cluster_timing_manager) = 0;
+
+    /**
+     * @brief Returns true when the solver will make no further progress.
+     *
+     * The global placer stops once this is true. Solvers that are driven
+     * entirely by the outer iteration loop never converge on their own.
+     */
+    virtual bool is_converged() const { return false; }
+
+    /**
+     * @brief True when this solver spreads blocks itself.
+     *
+     * The global placer then does not run a separate partial legalizer, and
+     * it does not stop on the HPWL gap. The solved placement is already the
+     * spread placement, so that gap is zero. The loop keeps calling solve
+     * until is_converged().
+     */
+    virtual bool spreads_itself() const { return false; }
 
   protected:
     /// @brief The APNetlist the solver is optimizing over. It is implied that
@@ -185,7 +205,9 @@ std::unique_ptr<AnalyticalSolver> make_analytical_solver(e_ap_analytical_solver 
                                                          float ap_timing_tradeoff,
                                                          unsigned num_threads,
                                                          e_ap_solver_threading solver_threading,
-                                                         int log_verbosity);
+                                                         int log_verbosity,
+                                                         std::shared_ptr<FlatPlacementDensityManager> density_manager,
+                                                         const t_ap_eplace_opts& eplace_opts);
 
 /**
  * @brief An analytical solver which does not solve anything. This solver acts

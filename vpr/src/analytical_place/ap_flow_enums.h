@@ -16,7 +16,16 @@
 enum class e_ap_analytical_solver {
     Identity,  ///< The identity analytical solver, which does not perform any optimizations on the placement. Used as a placeholder when solving should not be used.
     QP_Hybrid, ///< Analytical Solver which uses the hybrid net model to optimize the quadratic HPWL objective.
-    LP_B2B     ///< Analytical Solver which uses the B2B net model to optimize the linear HPWL objective.
+    LP_B2B,    ///< Analytical Solver which uses the B2B net model to optimize the linear HPWL objective.
+    EPlace     ///< Analytical Solver which minimizes a smooth wirelength with density, timing, and routability penalties (ePlace / elfPlace).
+};
+
+/**
+ * @brief Smooth approximation of HPWL used by the ePlace solver.
+ */
+enum class e_ap_eplace_wl_model {
+    WA, ///< Weighted-average model.
+    LSE ///< Log-sum-exp model.
 };
 
 /**
@@ -39,7 +48,8 @@ enum class e_ap_solver_threading {
 enum class e_ap_partial_legalizer {
     Identity,       ///< Partial Legalizer which does not perform any legalization on the placement. Used as a placeholder when partial legalization should not be used.
     BiPartitioning, ///< Partial Legalizer which forms minimum windows around dense regions and uses bipartitioning to spread blocks over windows.
-    FlowBased       ///< Partial Legalizer which flows blocks from overfilled bins to underfilled bins.
+    FlowBased,      ///< Partial Legalizer which flows blocks from overfilled bins to underfilled bins.
+    FlowBasedOpt    ///< Optimized FlowBased legalizer: timestamp BFS, predecessor paths, hop limits, and cached block moves.
 };
 
 /**

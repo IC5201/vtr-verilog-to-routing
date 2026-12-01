@@ -621,6 +621,15 @@ static void setup_ap_opts(const t_options& options,
     apOpts.analytical_solver_type = options.ap_analytical_solver.value();
     apOpts.solver_threading = options.ap_solver_threading.value();
     apOpts.partial_legalizer_type = options.ap_partial_legalizer.value();
+    // ePlace spreads blocks with its density penalty. A separate partial
+    // legalizer would move that solution again, so it is not used.
+    if (apOpts.analytical_solver_type == e_ap_analytical_solver::EPlace) {
+        if (options.ap_partial_legalizer.provenance() == argparse::Provenance::SPECIFIED &&
+            apOpts.partial_legalizer_type != e_ap_partial_legalizer::Identity) {
+            VTR_LOG_WARN("ePlace spreads blocks in the solver, so --ap_partial_legalizer is ignored.\n");
+        }
+        apOpts.partial_legalizer_type = e_ap_partial_legalizer::Identity;
+    }
     apOpts.full_legalizer_type = options.ap_full_legalizer.value();
     apOpts.detailed_placer_type = options.ap_detailed_placer.value();
     apOpts.ap_timing_tradeoff = options.ap_timing_tradeoff.value();
@@ -634,6 +643,9 @@ static void setup_ap_opts(const t_options& options,
     apOpts.num_threads = options.num_workers.value();
     apOpts.log_verbosity = options.ap_verbosity.value();
     apOpts.generate_mass_report = options.ap_generate_mass_report.value();
+    apOpts.eplace.wl_model = options.ap_eplace_wl_model.value();
+    apOpts.eplace.gamma = options.ap_eplace_gamma.value();
+    apOpts.eplace.routability_weight = options.ap_eplace_routability_weight.value();
     // This is set later, based on the stage options, if only global placement
     // should be run.
     apOpts.stop_after_global_placement = false;

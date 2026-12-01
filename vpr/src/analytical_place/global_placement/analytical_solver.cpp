@@ -16,6 +16,9 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include "eplace_solver.h"
+#include "flat_placement_density_manager.h"
+#include "vpr_types.h"
 #include "PreClusterTimingManager.h"
 #include "atom_netlist.h"
 #include "atom_netlist_fwd.h"
@@ -90,7 +93,9 @@ std::unique_ptr<AnalyticalSolver> make_analytical_solver(e_ap_analytical_solver 
                                                          float ap_timing_tradeoff,
                                                          unsigned num_threads,
                                                          e_ap_solver_threading solver_threading,
-                                                         int log_verbosity) {
+                                                         int log_verbosity,
+                                                         std::shared_ptr<FlatPlacementDensityManager> density_manager,
+                                                         const t_ap_eplace_opts& eplace_opts) {
 #ifdef EIGEN_INSTALLED
     // Get the total number of threads that the solver can use.
     unsigned total_num_threads = num_threads;
@@ -180,6 +185,16 @@ std::unique_ptr<AnalyticalSolver> make_analytical_solver(e_ap_analytical_solver 
                             "LP B2B Solver requires the Eigen library");
             break;
 #endif // EIGEN_INSTALLED
+        case e_ap_analytical_solver::EPlace:
+            return std::make_unique<EPlaceSolver>(netlist,
+                                                  device_grid,
+                                                  atom_netlist,
+                                                  pre_cluster_timing_manager,
+                                                  place_delay_model,
+                                                  density_manager,
+                                                  ap_timing_tradeoff,
+                                                  eplace_opts,
+                                                  log_verbosity);
         default:
             VPR_FATAL_ERROR(VPR_ERROR_AP,
                             "Unrecognized analytical solver type");

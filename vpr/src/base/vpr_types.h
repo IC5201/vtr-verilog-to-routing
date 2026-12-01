@@ -1183,6 +1183,22 @@ struct t_placer_opts {
  *******************************************************************/
 
 /**
+ * @brief Options for the ePlace analytical solver.
+ *
+ * Ignored by the other analytical solvers. gamma is the base smoothing
+ * coefficient (in units of bins), not the value used at every iteration:
+ * the solver shrinks it as the placement spreads.
+ */
+struct t_ap_eplace_opts {
+    /// Smooth wirelength model.
+    e_ap_eplace_wl_model wl_model = e_ap_eplace_wl_model::WA;
+    /// Base smoothing coefficient. Larger is smoother and farther from HPWL.
+    float gamma = 5.0f;
+    /// Weight of the routability penalty. Zero turns the penalty off.
+    float routability_weight = 1.0f;
+};
+
+/**
  * @brief Various options for the Analytical Placer.
  */
 struct t_ap_opts {
@@ -1243,6 +1259,9 @@ struct t_ap_opts {
 
     /// Whether to generate a mass report during global placement or not.
     bool generate_mass_report;
+
+    /// Options for the ePlace analytical solver.
+    t_ap_eplace_opts eplace;
 };
 
 /******************************************************************

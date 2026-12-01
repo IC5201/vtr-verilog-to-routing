@@ -660,6 +660,9 @@ static void show_analytical_placer_opts(const t_ap_opts& ap_opts) {
         case e_ap_analytical_solver::LP_B2B:
             VTR_LOG("lp-b2b\n");
             break;
+        case e_ap_analytical_solver::EPlace:
+            VTR_LOG("eplace\n");
+            break;
         default:
             VPR_FATAL_ERROR(VPR_ERROR_UNKNOWN, "Unknown analytical_solver_type\n");
     }
@@ -689,6 +692,9 @@ static void show_analytical_placer_opts(const t_ap_opts& ap_opts) {
             break;
         case e_ap_partial_legalizer::FlowBased:
             VTR_LOG("flow-based\n");
+            break;
+        case e_ap_partial_legalizer::FlowBasedOpt:
+            VTR_LOG("flow-based-opt\n");
             break;
         default:
             VPR_FATAL_ERROR(VPR_ERROR_UNKNOWN, "Unknown partial_legalizer_type\n");
@@ -725,6 +731,10 @@ static void show_analytical_placer_opts(const t_ap_opts& ap_opts) {
     }
 
     VTR_LOG("AnalyticalPlacerOpts.ap_timing_tradeoff: %f\n", ap_opts.ap_timing_tradeoff);
+    VTR_LOG("AnalyticalPlacerOpts.eplace.wl_model: %s\n",
+            ap_opts.eplace.wl_model == e_ap_eplace_wl_model::LSE ? "lse" : "wa");
+    VTR_LOG("AnalyticalPlacerOpts.eplace.gamma: %g\n", ap_opts.eplace.gamma);
+    VTR_LOG("AnalyticalPlacerOpts.eplace.routability_weight: %g\n", ap_opts.eplace.routability_weight);
     VTR_LOG("AnalyticalPlacerOpts.ap_high_fanout_threshold: %d\n", ap_opts.ap_high_fanout_threshold);
     VTR_LOG("AnalyticalPlacerOpts.ap_ram_group_density: %s\n", ap_opts.ap_ram_group_density ? "true" : "false");
     VTR_LOG("AnalyticalPlacerOpts.log_verbosity: %d\n", ap_opts.log_verbosity);

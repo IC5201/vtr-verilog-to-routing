@@ -7,7 +7,9 @@
  */
 
 #include "global_placer.h"
+#include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -53,7 +55,8 @@ std::unique_ptr<GlobalPlacer> make_global_placer(e_ap_analytical_solver analytic
                                                  bool generate_mass_report,
                                                  const std::vector<std::string>& target_density_arg_strs,
                                                  unsigned num_threads,
-                                                 int log_verbosity) {
+                                                 int log_verbosity,
+                                                 const t_ap_eplace_opts& eplace_opts) {
     return std::make_unique<SimPLGlobalPlacer>(analytical_solver_type,
                                                solver_threading,
                                                partial_legalizer_type,
@@ -72,7 +75,8 @@ std::unique_ptr<GlobalPlacer> make_global_placer(e_ap_analytical_solver analytic
                                                generate_mass_report,
                                                target_density_arg_strs,
                                                num_threads,
-                                               log_verbosity);
+                                               log_verbosity,
+                                               eplace_opts);
 }
 
 SimPLGlobalPlacer::SimPLGlobalPlacer(e_ap_analytical_solver analytical_solver_type,
@@ -93,7 +97,8 @@ SimPLGlobalPlacer::SimPLGlobalPlacer(e_ap_analytical_solver analytical_solver_ty
                                      bool generate_mass_report,
                                      const std::vector<std::string>& target_density_arg_strs,
                                      unsigned num_threads,
-                                     int log_verbosity)
+                                     int log_verbosity,
+                                     const t_ap_eplace_opts& eplace_opts)
     : GlobalPlacer(ap_netlist, log_verbosity)
     , pre_cluster_timing_manager_(pre_cluster_timing_manager)
     , place_delay_model_(place_delay_model)
@@ -103,20 +108,8 @@ SimPLGlobalPlacer::SimPLGlobalPlacer(e_ap_analytical_solver analytical_solver_ty
     // construct the global placer.
     vtr::ScopedStartFinishTimer global_placer_building_timer("Constructing Global Placer");
 
-    // Build the solver.
-    VTR_LOGV(log_verbosity_ >= 10, "\tBuilding the solver...\n");
-    solver_ = make_analytical_solver(analytical_solver_type,
-                                     ap_netlist_,
-                                     device_grid,
-                                     atom_netlist,
-                                     pre_cluster_timing_manager_,
-                                     place_delay_model_,
-                                     ap_timing_tradeoff,
-                                     num_threads,
-                                     solver_threading,
-                                     log_verbosity_);
-
-    // Build the density manager used by the partial legalizer.
+    // The ePlace solver spreads blocks with the same density model the
+    // legalizer uses, so the density manager has to exist before the solver.
     VTR_LOGV(log_verbosity_ >= 10, "\tBuilding the density manager...\n");
     density_manager_ = std::make_shared<FlatPlacementDensityManager>(ap_netlist_,
                                                                      prepacker,
@@ -131,6 +124,21 @@ SimPLGlobalPlacer::SimPLGlobalPlacer(e_ap_analytical_solver analytical_solver_ty
                                                                      log_verbosity_);
     if (generate_mass_report)
         density_manager_->generate_mass_report();
+
+    // Build the solver.
+    VTR_LOGV(log_verbosity_ >= 10, "\tBuilding the solver...\n");
+    solver_ = make_analytical_solver(analytical_solver_type,
+                                     ap_netlist_,
+                                     device_grid,
+                                     atom_netlist,
+                                     pre_cluster_timing_manager_,
+                                     place_delay_model_,
+                                     ap_timing_tradeoff,
+                                     num_threads,
+                                     solver_threading,
+                                     log_verbosity_,
+                                     density_manager_,
+                                     eplace_opts);
 
     // Build the partial legalizer
     VTR_LOGV(log_verbosity_ >= 10, "\tBuilding the partial legalizer...\n");
@@ -400,6 +408,66 @@ static void update_timing_info_with_gp_placement(PreClusterTimingManager& pre_cl
     pre_cluster_timing_manager.get_timing_info_ptr()->set_warn_unconstrained(false);
 }
 
+/**
+ * @brief Append an ASCII map of AP block locations, and the HPWL, to the log.
+ *
+ * Each device tile that contains at least one block is drawn as '*'. Empty
+ * tiles are drawn as '.'. Rows run from high y down to y = 0, so the picture
+ * matches a grid whose origin is at the bottom-left. All layers are flattened
+ * onto this one map.
+ */
+static void log_unit_distribution(std::ostream& os,
+                                  size_t iteration,
+                                  const char* stage,
+                                  const PartialPlacement& p_placement,
+                                  const APNetlist& ap_netlist,
+                                  double hpwl) {
+    const DeviceGrid& grid = g_vpr_ctx.device().grid;
+    const int width = static_cast<int>(grid.width());
+    const int height = static_cast<int>(grid.height());
+    if (width <= 0 || height <= 0)
+        return;
+
+    std::vector<char> occupied(static_cast<size_t>(width) * static_cast<size_t>(height), '.');
+    size_t num_units = 0;
+    size_t num_occupied_tiles = 0;
+    size_t num_off_grid = 0;
+    for (APBlockId blk_id : ap_netlist.blocks()) {
+        const double x = p_placement.block_x_locs[blk_id];
+        const double y = p_placement.block_y_locs[blk_id];
+        if (std::isnan(x) || std::isnan(y) || x < 0.0 || y < 0.0 || x >= width || y >= height) {
+            num_off_grid++;
+            continue;
+        }
+        const int tile_x = static_cast<int>(std::floor(x));
+        const int tile_y = static_cast<int>(std::floor(y));
+        char& cell = occupied[static_cast<size_t>(tile_y) * static_cast<size_t>(width) + static_cast<size_t>(tile_x)];
+        if (cell != '*') {
+            cell = '*';
+            num_occupied_tiles++;
+        }
+        num_units++;
+    }
+
+    char hpwl_buf[64];
+    std::snprintf(hpwl_buf, sizeof(hpwl_buf), "%.2f", hpwl);
+
+    os << "======== iteration " << iteration << " after " << stage << " ========\n";
+    os << "wirelength (HPWL): " << hpwl_buf << "\n";
+    os << "units: " << num_units
+       << "  occupied tiles: " << num_occupied_tiles
+       << "  off grid: " << num_off_grid
+       << "  grid: " << width << " x " << height
+       << "  layers: " << grid.get_num_layers() << "\n";
+
+    for (int y = height - 1; y >= 0; --y) {
+        os.write(&occupied[static_cast<size_t>(y) * static_cast<size_t>(width)], width);
+        os << '\n';
+    }
+    os << '\n';
+    os.flush();
+}
+
 PartialPlacement SimPLGlobalPlacer::place() {
     // Create a timer to time the entire global placement time.
     vtr::ScopedStartFinishTimer global_placer_time("AP Global Placer");
@@ -408,6 +476,19 @@ PartialPlacement SimPLGlobalPlacer::place() {
     // Print the status header.
     if (log_verbosity_ >= 1)
         print_SimPL_status_header();
+
+    // One log for every iteration. Truncate so this run does not mix with a
+    // previous run; each solver and partial-legalizer snapshot is appended.
+    std::ofstream gp_log("global_placer.log");
+    if (!gp_log.is_open()) {
+        VTR_LOG_WARN("Failed to open global_placer.log; unit distribution will not be logged.\n");
+    } else {
+        gp_log << "AP global placer unit distribution\n";
+        gp_log << "'*' = tile contains at least one AP block, '.' = empty tile.\n";
+        gp_log << "Rows are printed from high y to low y (origin at bottom-left).\n\n";
+        VTR_LOG("Writing per-iteration unit distribution to global_placer.log\n");
+    }
+
     // Initialize the partial placement object.
     PartialPlacement p_placement(ap_netlist_);
 
@@ -437,6 +518,8 @@ PartialPlacement SimPLGlobalPlacer::place() {
         solver_->solve(i, p_placement);
         float solver_end_time = runtime_timer.elapsed_sec();
         double lb_hpwl = p_placement.get_hpwl(ap_netlist_);
+        if (gp_log.is_open())
+            log_unit_distribution(gp_log, i, "solver", p_placement, ap_netlist_, lb_hpwl);
 
         // Update graphics after analytical solver
         draw_manager.update_graphics(i, APDrawType::Solver);
@@ -446,6 +529,8 @@ PartialPlacement SimPLGlobalPlacer::place() {
         partial_legalizer_->legalize(p_placement);
         float legalizer_end_time = runtime_timer.elapsed_sec();
         double ub_hpwl = p_placement.get_hpwl(ap_netlist_);
+        if (gp_log.is_open())
+            log_unit_distribution(gp_log, i, "partial_legalizer", p_placement, ap_netlist_, ub_hpwl);
 
         // Perform a timing update
         float timing_update_start_time = runtime_timer.elapsed_sec();
@@ -502,7 +587,13 @@ PartialPlacement SimPLGlobalPlacer::place() {
         else
             hpwl_relative_gap = 0.0;
 
-        if (hpwl_relative_gap < target_hpwl_relative_gap_)
+        // A solver that spreads blocks itself has no separate upper bound, so
+        // the HPWL gap is zero after the first iteration. Keep iterating until
+        // that solver reports convergence.
+        if (!solver_->spreads_itself() && hpwl_relative_gap < target_hpwl_relative_gap_)
+            break;
+
+        if (solver_->is_converged())
             break;
     }
 
