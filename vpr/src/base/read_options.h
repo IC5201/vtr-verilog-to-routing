@@ -122,6 +122,9 @@ struct t_options {
     argparse::ArgValue<int> ap_high_fanout_threshold;
     argparse::ArgValue<bool> ap_ram_group_density;
     argparse::ArgValue<bool> ap_generate_mass_report;
+    argparse::ArgValue<e_ap_eplace_wl_model> ap_eplace_wl_model;
+    argparse::ArgValue<float> ap_eplace_gamma;
+    argparse::ArgValue<float> ap_eplace_routability_weight;
 
     // Clustering options
     argparse::ArgValue<bool> connection_driven_clustering;

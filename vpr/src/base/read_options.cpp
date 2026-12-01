@@ -149,6 +149,8 @@ struct ParseAPAnalyticalSolver {
             conv_value.set_value(e_ap_analytical_solver::QP_Hybrid);
         else if (str == "lp-b2b")
             conv_value.set_value(e_ap_analytical_solver::LP_B2B);
+        else if (str == "eplace")
+            conv_value.set_value(e_ap_analytical_solver::EPlace);
         else {
             std::stringstream msg;
             msg << "Invalid conversion from '" << str << "' to e_ap_analytical_solver (expected one of: " << argparse::join(default_choices(), ", ") << ")";
@@ -169,6 +171,9 @@ struct ParseAPAnalyticalSolver {
             case e_ap_analytical_solver::LP_B2B:
                 conv_value.set_value("lp-b2b");
                 break;
+            case e_ap_analytical_solver::EPlace:
+                conv_value.set_value("eplace");
+                break;
             default:
                 VTR_ASSERT(false);
         }
@@ -176,7 +181,42 @@ struct ParseAPAnalyticalSolver {
     }
 
     std::vector<std::string> default_choices() {
-        return {"identity", "qp-hybrid", "lp-b2b"};
+        return {"identity", "qp-hybrid", "lp-b2b", "eplace"};
+    }
+};
+
+struct ParseAPEplaceWlModel {
+    ConvertedValue<e_ap_eplace_wl_model> from_str(const std::string& str) {
+        ConvertedValue<e_ap_eplace_wl_model> conv_value;
+        if (str == "wa")
+            conv_value.set_value(e_ap_eplace_wl_model::WA);
+        else if (str == "lse")
+            conv_value.set_value(e_ap_eplace_wl_model::LSE);
+        else {
+            std::stringstream msg;
+            msg << "Invalid conversion from '" << str << "' to e_ap_eplace_wl_model (expected one of: " << argparse::join(default_choices(), ", ") << ")";
+            conv_value.set_error(msg.str());
+        }
+        return conv_value;
+    }
+
+    ConvertedValue<std::string> to_str(e_ap_eplace_wl_model val) {
+        ConvertedValue<std::string> conv_value;
+        switch (val) {
+            case e_ap_eplace_wl_model::WA:
+                conv_value.set_value("wa");
+                break;
+            case e_ap_eplace_wl_model::LSE:
+                conv_value.set_value("lse");
+                break;
+            default:
+                VTR_ASSERT(false);
+        }
+        return conv_value;
+    }
+
+    std::vector<std::string> default_choices() {
+        return {"wa", "lse"};
     }
 };
 
@@ -189,6 +229,8 @@ struct ParseAPPartialLegalizer {
             conv_value.set_value(e_ap_partial_legalizer::BiPartitioning);
         else if (str == "flow-based")
             conv_value.set_value(e_ap_partial_legalizer::FlowBased);
+        else if (str == "flow-based-opt")
+            conv_value.set_value(e_ap_partial_legalizer::FlowBasedOpt);
         else {
             std::stringstream msg;
             msg << "Invalid conversion from '" << str << "' to e_ap_partial_legalizer (expected one of: " << argparse::join(default_choices(), ", ") << ")";
@@ -209,6 +251,9 @@ struct ParseAPPartialLegalizer {
             case e_ap_partial_legalizer::FlowBased:
                 conv_value.set_value("flow-based");
                 break;
+            case e_ap_partial_legalizer::FlowBasedOpt:
+                conv_value.set_value("flow-based-opt");
+                break;
             default:
                 VTR_ASSERT(false);
         }
@@ -216,7 +261,7 @@ struct ParseAPPartialLegalizer {
     }
 
     std::vector<std::string> default_choices() {
-        return {"none", "bipartitioning", "flow-based"};
+        return {"none", "bipartitioning", "flow-based", "flow-based-opt"};
     }
 };
 
@@ -2280,7 +2325,8 @@ static void add_analytical_placement_options(argparse::ArgumentParser& parser, t
             "Controls which Analytical Solver the Global Placer will use in the AP Flow.\n"
             " * identity: Does not formulate any equations and just passes the last legalized solution through. This solver is only used for testing and debugging.\n"
             " * qp-hybrid: Solves for a placement that minimizes the quadratic HPWL of the flat placement using a hybrid clique/star net model.\n"
-            " * lp-b2b: Solves for a placement that minimizes the linear HPWL of theflat placement using the Bound2Bound net model.")
+            " * lp-b2b: Solves for a placement that minimizes the linear HPWL of theflat placement using the Bound2Bound net model.\n"
+            " * eplace: Minimizes a smooth (WA or LSE) wirelength together with electrostatic density, timing, and routability penalties, using Nesterov's method. This solver spreads blocks itself, so --ap_partial_legalizer is not used.")
         .default_value("lp-b2b")
         .show_in(argparse::ShowIn::HELP_ONLY);
 
@@ -2296,9 +2342,11 @@ static void add_analytical_placement_options(argparse::ArgumentParser& parser, t
     ap_grp.add_argument<e_ap_partial_legalizer, ParseAPPartialLegalizer>(args.ap_partial_legalizer, "--ap_partial_legalizer")
         .help(
             "Controls which Partial Legalizer the Global Placer will use in the AP Flow.\n"
+            "Not used with --ap_analytical_solver eplace, which spreads blocks inside the solver. A value given with eplace is ignored.\n"
             " * none: Does not perform any partial legalization. This is used for testing and debugging the AP flow and is not intended to be used as part of a real AP flow.\n"
             " * bipartitioning: Creates minimum windows around over-dense regions of the device bi-partitions the atoms in these windows such that the region is no longer over-dense and the atoms are in tiles that they can be placed into.\n"
-            " * flow-based: Flows atoms from regions that are overfilled to regions that are underfilled.")
+            " * flow-based: Flows atoms from regions that are overfilled to regions that are underfilled.\n"
+            " * flow-based-opt: Optimized flow-based legalizer using timestamp BFS, predecessor paths, hop limits, and cached min-cost block moves.")
         .default_value("bipartitioning")
         .show_in(argparse::ShowIn::HELP_ONLY);
 
@@ -2450,6 +2498,33 @@ static void add_analytical_placement_options(argparse::ArgumentParser& parser, t
             "capacity of tiles on the device. This report is useful when "
             "debugging the partial legalizer.")
         .default_value("off")
+        .show_in(argparse::ShowIn::HELP_ONLY);
+
+    ap_grp.add_argument<e_ap_eplace_wl_model, ParseAPEplaceWlModel>(args.ap_eplace_wl_model, "--ap_eplace_wl_model")
+        .help(
+            "Smooth wirelength model used by --ap_analytical_solver eplace.\n"
+            " * wa: Weighted-average approximation of HPWL.\n"
+            " * lse: Log-sum-exp approximation of HPWL.\n"
+            "The smoothing coefficient is controlled by --ap_eplace_gamma.")
+        .default_value("wa")
+        .show_in(argparse::ShowIn::HELP_ONLY);
+
+    ap_grp.add_argument<float>(args.ap_eplace_gamma, "--ap_eplace_gamma")
+        .help(
+            "Base smoothing coefficient of the ePlace wirelength model, in units of "
+            "density bins. Larger values are smoother and farther from the true HPWL. "
+            "The solver starts well above this value and shrinks it toward a fraction "
+            "of it as the placement spreads out.")
+        .default_value("5.0")
+        .show_in(argparse::ShowIn::HELP_ONLY);
+
+    ap_grp.add_argument<float>(args.ap_eplace_routability_weight, "--ap_eplace_routability_weight")
+        .help(
+            "Weight of the routability penalty in the ePlace objective. The penalty "
+            "is an augmented Lagrangian on the RUDY routing demand of each tile, and "
+            "it turns on once the blocks have spread out. Zero disables it. "
+            "The timing penalty reuses --ap_timing_tradeoff.")
+        .default_value("1.0")
         .show_in(argparse::ShowIn::HELP_ONLY);
 }
 

@@ -28,6 +28,7 @@ class PreClusterTimingManager;
 class Prepacker;
 class RamMapper;
 struct PartialPlacement;
+struct t_ap_eplace_opts;
 
 /**
  * @brief The Global Placer base class
@@ -93,7 +94,8 @@ std::unique_ptr<GlobalPlacer> make_global_placer(e_ap_analytical_solver analytic
                                                  bool generate_mass_report,
                                                  const std::vector<std::string>& target_density_arg_strs,
                                                  unsigned num_threads,
-                                                 int log_verbosity);
+                                                 int log_verbosity,
+                                                 const t_ap_eplace_opts& eplace_opts);
 
 /**
  * @brief A Global Placer based on the SimPL work for analytical ASIC placement.
@@ -180,7 +182,8 @@ class SimPLGlobalPlacer : public GlobalPlacer {
                       bool generate_mass_report,
                       const std::vector<std::string>& target_density_arg_strs,
                       unsigned num_threads,
-                      int log_verbosity);
+                      int log_verbosity,
+                      const t_ap_eplace_opts& eplace_opts);
 
     /**
      * @brief Run a SimPL-like global placement algorithm
