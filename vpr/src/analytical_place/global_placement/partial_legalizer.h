@@ -295,111 +295,111 @@ class FlowBasedLegalizer : public PartialLegalizer {
 class FlowBasedLegalizerOpt : public PartialLegalizer {
   private:
     /// @brief The maximum number of iterations the legalizer can take.
-    static constexpr size_t max_num_iterations_ = 100;
+    static constexpr size_t MaxNumIterations_ = 100;
 
     /// @brief The maximum number of hops away a neighbor of a bin can be when
     ///        building the bin adjacency graph.
-    static constexpr unsigned max_bin_neighbor_dist_ = 4;
+    static constexpr unsigned MaxBinNeighborDist_ = 4;
 
-    /// @brief Cached result of get_min_cost_block_in_bin for an edge.
+    /// @brief Cached result of GetMinCostBlockInBin for an edge.
     struct MinCostCacheEntry {
-        uint64_t src_stamp = 0;
-        uint64_t dst_stamp = 0;
-        APBlockId blk_id = APBlockId::INVALID();
+        uint64_t SrcStamp = 0;
+        uint64_t DstStamp = 0;
+        APBlockId BlkId = APBlockId::INVALID();
         float cost = std::numeric_limits<float>::infinity();
     };
 
     /// @brief The density manager which manages how the bins are constructed
     ///        and maintains how overfilled bins are.
-    std::shared_ptr<FlatPlacementDensityManager> density_manager_;
+    std::shared_ptr<FlatPlacementDensityManager> DensityManager_;
 
     /// @brief The neighbors of each bin.
-    vtr::vector<FlatPlacementBinId, std::vector<FlatPlacementBinId>> bin_neighbors_;
+    vtr::vector<FlatPlacementBinId, std::vector<FlatPlacementBinId>> BinNeighbors_;
 
     /// @brief Moveable (non-FIXED) blocks currently contained in each bin.
-    vtr::vector<FlatPlacementBinId, std::vector<APBlockId>> bin_moveable_blocks_;
+    vtr::vector<FlatPlacementBinId, std::vector<APBlockId>> BinMoveableBlocks_;
 
     /// @brief Content stamp per bin; incremented whenever that bin's block set
     ///        changes. Used to invalidate cached min-cost lookups.
-    vtr::vector<FlatPlacementBinId, uint64_t> bin_content_stamp_;
+    vtr::vector<FlatPlacementBinId, uint64_t> BinContentStamp_;
 
     /// @brief Search stamp arrays. A bin is visited in the current search iff
-    ///        bin_visit_stamp_[bin] == search_stamp_.
-    vtr::vector_map<FlatPlacementBinId, uint64_t> bin_visit_stamp_;
-    vtr::vector_map<FlatPlacementBinId, float> bin_path_cost_;
-    vtr::vector_map<FlatPlacementBinId, FlatPlacementBinId> bin_parent_;
-    vtr::vector_map<FlatPlacementBinId, unsigned> bin_hop_dist_;
-    uint64_t search_stamp_ = 0;
+    ///        BinVisitStamp_[bin] == SearchStamp_.
+    vtr::vector_map<FlatPlacementBinId, uint64_t> BinVisitStamp_;
+    vtr::vector_map<FlatPlacementBinId, float> BinPathCost_;
+    vtr::vector_map<FlatPlacementBinId, FlatPlacementBinId> BinParent_;
+    vtr::vector_map<FlatPlacementBinId, unsigned> BinHopDist_;
+    uint64_t SearchStamp_ = 0;
 
-    /// @brief Edge cache keyed as (src_bin_index * num_bins + dst_bin_index).
-    ///        Entries are validated against bin_content_stamp_. Sparse because
+    /// @brief Edge cache keyed as (SrcBinIndex * NumBins + DstBinIndex).
+    ///        Entries are validated against BinContentStamp_. Sparse because
     ///        only neighbor / path edges are queried.
-    std::unordered_map<size_t, MinCostCacheEntry> edge_cost_cache_;
-    size_t num_bins_ = 0;
+    std::unordered_map<size_t, MinCostCacheEntry> EdgeCostCache_;
+    size_t NumBins_ = 0;
 
-    inline const PrimitiveVector& get_bin_supply(FlatPlacementBinId bin_id) const {
-        return density_manager_->get_bin_overfill(bin_id);
+    inline const PrimitiveVector& GetBinSupply(FlatPlacementBinId BinId) const {
+        return DensityManager_->get_bin_overfill(BinId);
     }
 
-    inline const PrimitiveVector& get_bin_demand(FlatPlacementBinId bin_id) const {
-        return density_manager_->get_bin_underfill(bin_id);
+    inline const PrimitiveVector& GetBinDemand(FlatPlacementBinId BinId) const {
+        return DensityManager_->get_bin_underfill(BinId);
     }
 
     /// @brief Bump the search stamp, resetting arrays on overflow.
-    void begin_search();
+    void BeginSearch();
 
     /// @brief Returns true if the bin was already visited in the current search.
-    inline bool is_visited(FlatPlacementBinId bin_id) const {
-        return bin_visit_stamp_[bin_id] == search_stamp_;
+    inline bool IsVisited(FlatPlacementBinId BinId) const {
+        return BinVisitStamp_[BinId] == SearchStamp_;
     }
 
     /// @brief Mark a bin as visited in the current search.
-    inline void mark_visited(FlatPlacementBinId bin_id) {
-        bin_visit_stamp_[bin_id] = search_stamp_;
+    inline void MarkVisited(FlatPlacementBinId BinId) {
+        BinVisitStamp_[BinId] = SearchStamp_;
     }
 
-    void compute_neighbors_of_bin(FlatPlacementBinId src_bin_id, const LogicalModels& models);
+    void ComputeNeighborsOfBin(FlatPlacementBinId SrcBinId, const LogicalModels& models);
 
     bool verify() const;
 
     /// @brief Rebuild per-bin moveable-block lists after importing a placement.
-    void rebuild_moveable_block_lists();
+    void RebuildMoveableBlockLists();
 
-    /// @brief Move a block from src_bin to dst_bin and keep local indexes and
+    /// @brief Move a block from SrcBin to DstBin and keep local indexes and
     ///        stamps consistent with the density manager.
-    void move_block(APBlockId blk_id, FlatPlacementBinId src_bin, FlatPlacementBinId dst_bin);
+    void MoveBlock(APBlockId BlkId, FlatPlacementBinId SrcBin, FlatPlacementBinId DstBin);
 
     /// @brief Find the cheapest moveable block in src that fits in dst.
     ///        Results are cached until either bin's content stamp changes.
-    std::pair<APBlockId, float> get_min_cost_block_in_bin(FlatPlacementBinId src_bin,
-                                                         FlatPlacementBinId dst_bin,
-                                                         const PartialPlacement& p_placement);
+    std::pair<APBlockId, float> GetMinCostBlockInBin(FlatPlacementBinId SrcBin,
+                                                         FlatPlacementBinId DstBin,
+                                                         const PartialPlacement& PPlacement);
 
-    float compute_cost(FlatPlacementBinId src_bin,
-                       FlatPlacementBinId dst_bin,
+    float ComputeCost(FlatPlacementBinId SrcBin,
+                       FlatPlacementBinId DstBin,
                        float psi,
-                       const PartialPlacement& p_placement);
+                       const PartialPlacement& PPlacement);
 
     /// @brief Reconstruct a path from src to sink using predecessor pointers.
-    std::vector<FlatPlacementBinId> reconstruct_path(FlatPlacementBinId src_bin,
-                                                     FlatPlacementBinId sink_bin) const;
+    std::vector<FlatPlacementBinId> ReconstructPath(FlatPlacementBinId SrcBin,
+                                                     FlatPlacementBinId SinkBin) const;
 
-    std::vector<std::vector<FlatPlacementBinId>> get_paths(FlatPlacementBinId src_bin_id,
-                                                           const PartialPlacement& p_placement,
+    std::vector<std::vector<FlatPlacementBinId>> GetPaths(FlatPlacementBinId SrcBinId,
+                                                           const PartialPlacement& PPlacement,
                                                            float psi,
-                                                           unsigned max_hops);
+                                                           unsigned MaxHops);
 
-    void flow_blocks_along_path(const std::vector<FlatPlacementBinId>& path,
-                                const PartialPlacement& p_placement,
+    void FlowBlocksAlongPath(const std::vector<FlatPlacementBinId>& path,
+                                const PartialPlacement& PPlacement,
                                 float psi);
 
   public:
     FlowBasedLegalizerOpt(const APNetlist& netlist,
-                          std::shared_ptr<FlatPlacementDensityManager> density_manager,
+                          std::shared_ptr<FlatPlacementDensityManager> DensityManager,
                           const LogicalModels& models,
-                          int log_verbosity);
+                          int LogVerbosity);
 
-    void legalize(PartialPlacement& p_placement) final;
+    void legalize(PartialPlacement& PPlacement) final;
 
     void print_statistics() final {}
 };

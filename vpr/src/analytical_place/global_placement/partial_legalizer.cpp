@@ -711,138 +711,138 @@ void FlowBasedLegalizer::legalize(PartialPlacement& p_placement) {
  * FlowBasedLegalizerOpt
  *****************************************************************************/
 
-void FlowBasedLegalizerOpt::begin_search() {
-    ++search_stamp_;
-    if (search_stamp_ == 0) {
+void FlowBasedLegalizerOpt::BeginSearch() {
+    ++SearchStamp_;
+    if (SearchStamp_ == 0) {
         // Overflow: clear stamps so a fresh stamp of 1 is unambiguous.
-        std::fill(bin_visit_stamp_.begin(), bin_visit_stamp_.end(), 0);
-        search_stamp_ = 1;
+        std::fill(BinVisitStamp_.begin(), BinVisitStamp_.end(), 0);
+        SearchStamp_ = 1;
     }
 }
 
-void FlowBasedLegalizerOpt::compute_neighbors_of_bin(FlatPlacementBinId src_bin_id, const LogicalModels& models) {
-    VTR_ASSERT_DEBUG(bin_neighbors_[src_bin_id].empty());
+void FlowBasedLegalizerOpt::ComputeNeighborsOfBin(FlatPlacementBinId SrcBinId, const LogicalModels& models) {
+    VTR_ASSERT_DEBUG(BinNeighbors_[SrcBinId].empty());
 
-    const FlatPlacementBins& flat_placement_bins = density_manager_->flat_placement_bins();
+    const FlatPlacementBins& PlacementBins = DensityManager_->flat_placement_bins();
 
-    begin_search();
+    BeginSearch();
     std::queue<FlatPlacementBinId> q;
-    q.push(src_bin_id);
-    mark_visited(src_bin_id);
-    bin_hop_dist_[src_bin_id] = 0;
+    q.push(SrcBinId);
+    MarkVisited(SrcBinId);
+    BinHopDist_[SrcBinId] = 0;
 
-    size_t num_models = models.all_models().size();
-    vtr::vector<LogicalModelId, bool> up_found(num_models, false);
-    vtr::vector<LogicalModelId, bool> down_found(num_models, false);
-    vtr::vector<LogicalModelId, bool> left_found(num_models, false);
-    vtr::vector<LogicalModelId, bool> right_found(num_models, false);
-    bool all_up_found = false;
-    bool all_down_found = false;
-    bool all_left_found = false;
-    bool all_right_found = false;
-    bool all_models_found_in_all_directions = false;
+    size_t NumModels = models.all_models().size();
+    vtr::vector<LogicalModelId, bool> UpFound(NumModels, false);
+    vtr::vector<LogicalModelId, bool> DownFound(NumModels, false);
+    vtr::vector<LogicalModelId, bool> LeftFound(NumModels, false);
+    vtr::vector<LogicalModelId, bool> RightFound(NumModels, false);
+    bool AllUpFound = false;
+    bool AllDownFound = false;
+    bool AllLeftFound = false;
+    bool AllRightFound = false;
+    bool AllModelsFoundInAllDirections = false;
 
-    const vtr::Rect<double>& src_bin_region = flat_placement_bins.bin_region(src_bin_id);
-    vtr::Point<double> src_bin_center = get_center_of_rect(src_bin_region);
+    const vtr::Rect<double>& SrcBinRegion = PlacementBins.bin_region(SrcBinId);
+    vtr::Point<double> SrcBinCenter = get_center_of_rect(SrcBinRegion);
     std::unordered_set<FlatPlacementBinId> neighbors;
 
-    auto add_neighbor_if_new_dir = [&](FlatPlacementBinId target_bin_id,
-                                       vtr::vector<LogicalModelId, bool>& dir_found) {
-        bool all_found = true;
-        for (LogicalModelId model_id : models.all_models()) {
-            if (dir_found[model_id])
+    auto AddNeighborIfNewDir = [&](FlatPlacementBinId TargetBinId,
+                                       vtr::vector<LogicalModelId, bool>& DirFound) {
+        bool AllFound = true;
+        for (LogicalModelId ModelId : models.all_models()) {
+            if (DirFound[ModelId])
                 continue;
-            const PrimitiveVector& target_bin_capacity = density_manager_->get_bin_capacity(target_bin_id);
-            PrimitiveVectorDim dim = density_manager_->mass_calculator().get_model_dim(model_id);
-            if (target_bin_capacity.get_dim_val(dim) > 0) {
-                dir_found[model_id] = true;
-                neighbors.insert(target_bin_id);
+            const PrimitiveVector& TargetBinCapacity = DensityManager_->get_bin_capacity(TargetBinId);
+            PrimitiveVectorDim dim = DensityManager_->mass_calculator().get_model_dim(ModelId);
+            if (TargetBinCapacity.get_dim_val(dim) > 0) {
+                DirFound[ModelId] = true;
+                neighbors.insert(TargetBinId);
             } else {
-                all_found = false;
+                AllFound = false;
             }
         }
-        return all_found;
+        return AllFound;
     };
 
-    while (!q.empty() && !all_models_found_in_all_directions) {
-        FlatPlacementBinId bin_id = q.front();
+    while (!q.empty() && !AllModelsFoundInAllDirections) {
+        FlatPlacementBinId BinId = q.front();
         q.pop();
-        unsigned curr_bin_dist = bin_hop_dist_[bin_id];
-        if (curr_bin_dist > max_bin_neighbor_dist_)
+        unsigned CurrBinDist = BinHopDist_[BinId];
+        if (CurrBinDist > MaxBinNeighborDist_)
             continue;
 
-        auto direct_neighbors = get_direct_neighbors_of_bin(bin_id, *density_manager_);
-        for (FlatPlacementBinId dir_neighbor_bin_id : direct_neighbors) {
-            if (is_visited(dir_neighbor_bin_id))
+        auto DirectNeighbors = get_direct_neighbors_of_bin(BinId, *DensityManager_);
+        for (FlatPlacementBinId DirNeighborBinId : DirectNeighbors) {
+            if (IsVisited(DirNeighborBinId))
                 continue;
 
-            const vtr::Rect<double>& dir_neighbor_bin_region = flat_placement_bins.bin_region(dir_neighbor_bin_id);
-            vtr::Point<double> target_bin_center = get_center_of_rect(dir_neighbor_bin_region);
-            double dx = target_bin_center.x() - src_bin_center.x();
-            double dy = target_bin_center.y() - src_bin_center.y();
+            const vtr::Rect<double>& DirNeighborBinRegion = PlacementBins.bin_region(DirNeighborBinId);
+            vtr::Point<double> TargetBinCenter = get_center_of_rect(DirNeighborBinRegion);
+            double dx = TargetBinCenter.x() - SrcBinCenter.x();
+            double dy = TargetBinCenter.y() - SrcBinCenter.y();
 
-            if (!all_up_found && dy >= std::abs(dx)) {
-                all_up_found = add_neighbor_if_new_dir(dir_neighbor_bin_id, up_found);
+            if (!AllUpFound && dy >= std::abs(dx)) {
+                AllUpFound = AddNeighborIfNewDir(DirNeighborBinId, UpFound);
             }
-            if (!all_down_found && dy <= -std::abs(dx)) {
-                all_down_found = add_neighbor_if_new_dir(dir_neighbor_bin_id, down_found);
+            if (!AllDownFound && dy <= -std::abs(dx)) {
+                AllDownFound = AddNeighborIfNewDir(DirNeighborBinId, DownFound);
             }
-            if (!all_right_found && dx >= std::abs(dy)) {
-                all_right_found = add_neighbor_if_new_dir(dir_neighbor_bin_id, right_found);
+            if (!AllRightFound && dx >= std::abs(dy)) {
+                AllRightFound = AddNeighborIfNewDir(DirNeighborBinId, RightFound);
             }
-            if (!all_left_found && dx <= -std::abs(dy)) {
-                all_left_found = add_neighbor_if_new_dir(dir_neighbor_bin_id, left_found);
+            if (!AllLeftFound && dx <= -std::abs(dy)) {
+                AllLeftFound = AddNeighborIfNewDir(DirNeighborBinId, LeftFound);
             }
 
-            mark_visited(dir_neighbor_bin_id);
-            bin_hop_dist_[dir_neighbor_bin_id] = curr_bin_dist + 1;
-            q.push(dir_neighbor_bin_id);
+            MarkVisited(DirNeighborBinId);
+            BinHopDist_[DirNeighborBinId] = CurrBinDist + 1;
+            q.push(DirNeighborBinId);
         }
-        all_models_found_in_all_directions = all_up_found && all_down_found && all_left_found && all_right_found;
+        AllModelsFoundInAllDirections = AllUpFound && AllDownFound && AllLeftFound && AllRightFound;
     }
 
-    bin_neighbors_[src_bin_id].assign(neighbors.begin(), neighbors.end());
+    BinNeighbors_[SrcBinId].assign(neighbors.begin(), neighbors.end());
 }
 
 FlowBasedLegalizerOpt::FlowBasedLegalizerOpt(const APNetlist& netlist,
-                                             std::shared_ptr<FlatPlacementDensityManager> density_manager,
+                                             std::shared_ptr<FlatPlacementDensityManager> DensityManager,
                                              const LogicalModels& models,
-                                             int log_verbosity)
-    : PartialLegalizer(netlist, log_verbosity)
-    , density_manager_(std::move(density_manager))
-    , bin_neighbors_(density_manager_->flat_placement_bins().bins().size())
-    , bin_moveable_blocks_(density_manager_->flat_placement_bins().bins().size())
-    , bin_content_stamp_(density_manager_->flat_placement_bins().bins().size(), 0)
-    , bin_visit_stamp_(density_manager_->flat_placement_bins().bins().size(), 0)
-    , bin_path_cost_(density_manager_->flat_placement_bins().bins().size(), 0.f)
-    , bin_parent_(density_manager_->flat_placement_bins().bins().size())
-    , bin_hop_dist_(density_manager_->flat_placement_bins().bins().size(), 0)
-    , num_bins_(density_manager_->flat_placement_bins().bins().size()) {
+                                             int LogVerbosity)
+    : PartialLegalizer(netlist, LogVerbosity)
+    , DensityManager_(std::move(DensityManager))
+    , BinNeighbors_(DensityManager_->flat_placement_bins().bins().size())
+    , BinMoveableBlocks_(DensityManager_->flat_placement_bins().bins().size())
+    , BinContentStamp_(DensityManager_->flat_placement_bins().bins().size(), 0)
+    , BinVisitStamp_(DensityManager_->flat_placement_bins().bins().size(), 0)
+    , BinPathCost_(DensityManager_->flat_placement_bins().bins().size(), 0.f)
+    , BinParent_(DensityManager_->flat_placement_bins().bins().size())
+    , BinHopDist_(DensityManager_->flat_placement_bins().bins().size(), 0)
+    , NumBins_(DensityManager_->flat_placement_bins().bins().size()) {
 
-    for (FlatPlacementBinId bin_id : density_manager_->flat_placement_bins().bins()) {
-        compute_neighbors_of_bin(bin_id, models);
+    for (FlatPlacementBinId BinId : DensityManager_->flat_placement_bins().bins()) {
+        ComputeNeighborsOfBin(BinId, models);
     }
 }
 
 bool FlowBasedLegalizerOpt::verify() const {
-    if (density_manager_->verify() == false) {
+    if (DensityManager_->verify() == false) {
         VTR_LOG("Flow-Based Opt Legalizer Verify: Density Manager failed verification.\n");
         return false;
     }
-    for (FlatPlacementBinId bin_id : density_manager_->flat_placement_bins().bins()) {
-        if (bin_neighbors_[bin_id].empty()) {
+    for (FlatPlacementBinId BinId : DensityManager_->flat_placement_bins().bins()) {
+        if (BinNeighbors_[BinId].empty()) {
             VTR_LOG("Flow-Based Opt Legalizer Verify: Found a bin with no neighbors.\n");
             return false;
         }
 
         // Moveable-block list should match the density manager's contents.
-        const auto& contained = density_manager_->flat_placement_bins().bin_contained_blocks(bin_id);
-        size_t expected_moveable = 0;
-        for (APBlockId blk_id : contained) {
-            if (netlist_.block_mobility(blk_id) != APBlockMobility::FIXED)
-                ++expected_moveable;
+        const auto& contained = DensityManager_->flat_placement_bins().bin_contained_blocks(BinId);
+        size_t ExpectedMoveable = 0;
+        for (APBlockId BlkId : contained) {
+            if (netlist_.block_mobility(BlkId) != APBlockMobility::FIXED)
+                ++ExpectedMoveable;
         }
-        if (bin_moveable_blocks_[bin_id].size() != expected_moveable) {
+        if (BinMoveableBlocks_[BinId].size() != ExpectedMoveable) {
             VTR_LOG("Flow-Based Opt Legalizer Verify: Moveable block list size mismatch.\n");
             return false;
         }
@@ -850,235 +850,235 @@ bool FlowBasedLegalizerOpt::verify() const {
     return true;
 }
 
-void FlowBasedLegalizerOpt::rebuild_moveable_block_lists() {
-    edge_cost_cache_.clear();
-    for (FlatPlacementBinId bin_id : density_manager_->flat_placement_bins().bins()) {
-        bin_moveable_blocks_[bin_id].clear();
-        for (APBlockId blk_id : density_manager_->flat_placement_bins().bin_contained_blocks(bin_id)) {
-            if (netlist_.block_mobility(blk_id) == APBlockMobility::FIXED)
+void FlowBasedLegalizerOpt::RebuildMoveableBlockLists() {
+    EdgeCostCache_.clear();
+    for (FlatPlacementBinId BinId : DensityManager_->flat_placement_bins().bins()) {
+        BinMoveableBlocks_[BinId].clear();
+        for (APBlockId BlkId : DensityManager_->flat_placement_bins().bin_contained_blocks(BinId)) {
+            if (netlist_.block_mobility(BlkId) == APBlockMobility::FIXED)
                 continue;
-            bin_moveable_blocks_[bin_id].push_back(blk_id);
+            BinMoveableBlocks_[BinId].push_back(BlkId);
         }
-        ++bin_content_stamp_[bin_id];
+        ++BinContentStamp_[BinId];
     }
 }
 
-void FlowBasedLegalizerOpt::move_block(APBlockId blk_id,
-                                       FlatPlacementBinId src_bin,
-                                       FlatPlacementBinId dst_bin) {
-    density_manager_->remove_block_from_bin(blk_id, src_bin);
-    density_manager_->insert_block_into_bin(blk_id, dst_bin);
+void FlowBasedLegalizerOpt::MoveBlock(APBlockId BlkId,
+                                       FlatPlacementBinId SrcBin,
+                                       FlatPlacementBinId DstBin) {
+    DensityManager_->remove_block_from_bin(BlkId, SrcBin);
+    DensityManager_->insert_block_into_bin(BlkId, DstBin);
 
-    auto& src_blocks = bin_moveable_blocks_[src_bin];
-    auto it = std::find(src_blocks.begin(), src_blocks.end(), blk_id);
-    VTR_ASSERT(it != src_blocks.end());
-    *it = src_blocks.back();
-    src_blocks.pop_back();
-    bin_moveable_blocks_[dst_bin].push_back(blk_id);
+    auto& SrcBlocks = BinMoveableBlocks_[SrcBin];
+    auto it = std::find(SrcBlocks.begin(), SrcBlocks.end(), BlkId);
+    VTR_ASSERT(it != SrcBlocks.end());
+    *it = SrcBlocks.back();
+    SrcBlocks.pop_back();
+    BinMoveableBlocks_[DstBin].push_back(BlkId);
 
-    ++bin_content_stamp_[src_bin];
-    ++bin_content_stamp_[dst_bin];
+    ++BinContentStamp_[SrcBin];
+    ++BinContentStamp_[DstBin];
 }
 
-std::pair<APBlockId, float> FlowBasedLegalizerOpt::get_min_cost_block_in_bin(
-    FlatPlacementBinId src_bin,
-    FlatPlacementBinId dst_bin,
-    const PartialPlacement& p_placement) {
-    size_t cache_key = size_t(src_bin) * num_bins_ + size_t(dst_bin);
-    auto cache_it = edge_cost_cache_.find(cache_key);
-    if (cache_it != edge_cost_cache_.end()
-        && cache_it->second.src_stamp == bin_content_stamp_[src_bin]
-        && cache_it->second.dst_stamp == bin_content_stamp_[dst_bin]) {
-        return {cache_it->second.blk_id, cache_it->second.cost};
+std::pair<APBlockId, float> FlowBasedLegalizerOpt::GetMinCostBlockInBin(
+    FlatPlacementBinId SrcBin,
+    FlatPlacementBinId DstBin,
+    const PartialPlacement& PPlacement) {
+    size_t CacheKey = size_t(SrcBin) * NumBins_ + size_t(DstBin);
+    auto CacheIt = EdgeCostCache_.find(CacheKey);
+    if (CacheIt != EdgeCostCache_.end()
+        && CacheIt->second.SrcStamp == BinContentStamp_[SrcBin]
+        && CacheIt->second.DstStamp == BinContentStamp_[DstBin]) {
+        return {CacheIt->second.BlkId, CacheIt->second.cost};
     }
 
-    APBlockId min_cost_block;
-    float min_cost = std::numeric_limits<float>::infinity();
-    const FlatPlacementBins& bins = density_manager_->flat_placement_bins();
-    const FlatPlacementMassCalculator& mass_calculator = density_manager_->mass_calculator();
-    const vtr::Rect<double>& target_bin_region = bins.bin_region(dst_bin);
-    const PrimitiveVector& target_capacity = density_manager_->get_bin_capacity(dst_bin);
+    APBlockId MinCostBlock;
+    float MinCost = std::numeric_limits<float>::infinity();
+    const FlatPlacementBins& bins = DensityManager_->flat_placement_bins();
+    const FlatPlacementMassCalculator& MassCalculator = DensityManager_->mass_calculator();
+    const vtr::Rect<double>& TargetBinRegion = bins.bin_region(DstBin);
+    const PrimitiveVector& TargetCapacity = DensityManager_->get_bin_capacity(DstBin);
 
     // Scan only moveable blocks (FIXED blocks are excluded from the per-bin
     // list). Stamp caching above avoids repeating this scan while bin contents
     // are unchanged.
-    for (APBlockId blk_id : bin_moveable_blocks_[src_bin]) {
-        const PrimitiveVector& block_mass = mass_calculator.get_block_mass(blk_id);
-        PrimitiveVector projected_capacity = target_capacity;
-        projected_capacity.project(block_mass);
-        if (projected_capacity < block_mass)
+    for (APBlockId BlkId : BinMoveableBlocks_[SrcBin]) {
+        const PrimitiveVector& BlockMass = MassCalculator.get_block_mass(BlkId);
+        PrimitiveVector ProjectedCapacity = TargetCapacity;
+        ProjectedCapacity.project(BlockMass);
+        if (ProjectedCapacity < BlockMass)
             continue;
 
-        const vtr::Point<double>& new_block_pos = density_manager_->get_block_location_in_bin(blk_id,
-                                                                                             target_bin_region,
-                                                                                             p_placement);
-        double dx = new_block_pos.x() - p_placement.block_x_locs[blk_id];
-        double dy = new_block_pos.y() - p_placement.block_y_locs[blk_id];
+        const vtr::Point<double>& NewBlockPos = DensityManager_->get_block_location_in_bin(BlkId,
+                                                                                             TargetBinRegion,
+                                                                                             PPlacement);
+        double dx = NewBlockPos.x() - PPlacement.block_x_locs[BlkId];
+        double dy = NewBlockPos.y() - PPlacement.block_y_locs[BlkId];
         float cost = static_cast<float>((dx * dx) + (dy * dy));
-        if (cost < min_cost) {
-            min_cost = cost;
-            min_cost_block = blk_id;
+        if (cost < MinCost) {
+            MinCost = cost;
+            MinCostBlock = BlkId;
         }
     }
 
     MinCostCacheEntry entry;
-    entry.src_stamp = bin_content_stamp_[src_bin];
-    entry.dst_stamp = bin_content_stamp_[dst_bin];
-    entry.blk_id = min_cost_block;
-    entry.cost = min_cost;
-    edge_cost_cache_[cache_key] = entry;
-    return {min_cost_block, min_cost};
+    entry.SrcStamp = BinContentStamp_[SrcBin];
+    entry.DstStamp = BinContentStamp_[DstBin];
+    entry.BlkId = MinCostBlock;
+    entry.cost = MinCost;
+    EdgeCostCache_[CacheKey] = entry;
+    return {MinCostBlock, MinCost};
 }
 
-float FlowBasedLegalizerOpt::compute_cost(FlatPlacementBinId src_bin,
-                                          FlatPlacementBinId dst_bin,
+float FlowBasedLegalizerOpt::ComputeCost(FlatPlacementBinId SrcBin,
+                                          FlatPlacementBinId DstBin,
                                           float psi,
-                                          const PartialPlacement& p_placement) {
-    if (bin_moveable_blocks_[src_bin].empty())
+                                          const PartialPlacement& PPlacement) {
+    if (BinMoveableBlocks_[SrcBin].empty())
         return std::numeric_limits<float>::infinity();
 
-    APBlockId min_cost_block;
-    float min_cost;
-    std::tie(min_cost_block, min_cost) = get_min_cost_block_in_bin(src_bin, dst_bin, p_placement);
-    if (std::isinf(min_cost))
+    APBlockId MinCostBlock;
+    float MinCost;
+    std::tie(MinCostBlock, MinCost) = GetMinCostBlockInBin(SrcBin, DstBin, PPlacement);
+    if (std::isinf(MinCost))
         return std::numeric_limits<float>::infinity();
-    if (min_cost >= psi)
+    if (MinCost >= psi)
         return std::numeric_limits<float>::infinity();
 
-    const FlatPlacementMassCalculator& mass_calculator = density_manager_->mass_calculator();
-    const PrimitiveVector& min_cost_block_mass = mass_calculator.get_block_mass(min_cost_block);
-    PrimitiveVector weight_vec = density_manager_->get_bin_utilization(src_bin);
-    weight_vec.project(min_cost_block_mass);
-    float weight = weight_vec.manhattan_norm();
-    return weight * min_cost;
+    const FlatPlacementMassCalculator& MassCalculator = DensityManager_->mass_calculator();
+    const PrimitiveVector& MinCostBlockMass = MassCalculator.get_block_mass(MinCostBlock);
+    PrimitiveVector WeightVec = DensityManager_->get_bin_utilization(SrcBin);
+    WeightVec.project(MinCostBlockMass);
+    float weight = WeightVec.manhattan_norm();
+    return weight * MinCost;
 }
 
-std::vector<FlatPlacementBinId> FlowBasedLegalizerOpt::reconstruct_path(
-    FlatPlacementBinId src_bin,
-    FlatPlacementBinId sink_bin) const {
+std::vector<FlatPlacementBinId> FlowBasedLegalizerOpt::ReconstructPath(
+    FlatPlacementBinId SrcBin,
+    FlatPlacementBinId SinkBin) const {
     std::vector<FlatPlacementBinId> path;
-    FlatPlacementBinId cur = sink_bin;
+    FlatPlacementBinId cur = SinkBin;
     while (true) {
         path.push_back(cur);
-        if (cur == src_bin)
+        if (cur == SrcBin)
             break;
-        VTR_ASSERT(is_visited(cur));
-        cur = bin_parent_[cur];
+        VTR_ASSERT(IsVisited(cur));
+        cur = BinParent_[cur];
     }
     std::reverse(path.begin(), path.end());
     return path;
 }
 
-std::vector<std::vector<FlatPlacementBinId>> FlowBasedLegalizerOpt::get_paths(
-    FlatPlacementBinId src_bin_id,
-    const PartialPlacement& p_placement,
+std::vector<std::vector<FlatPlacementBinId>> FlowBasedLegalizerOpt::GetPaths(
+    FlatPlacementBinId SrcBinId,
+    const PartialPlacement& PPlacement,
     float psi,
-    unsigned max_hops) {
-    VTR_LOGV(log_verbosity_ >= 20, "\tGetting paths (opt, max_hops=%u)...\n", max_hops);
+    unsigned MaxHops) {
+    VTR_LOGV(log_verbosity_ >= 20, "\tGetting paths (opt, max_hops=%u)...\n", MaxHops);
 
-    begin_search();
-    mark_visited(src_bin_id);
-    bin_path_cost_[src_bin_id] = 0.f;
-    bin_parent_[src_bin_id] = FlatPlacementBinId::INVALID();
-    bin_hop_dist_[src_bin_id] = 0;
+    BeginSearch();
+    MarkVisited(SrcBinId);
+    BinPathCost_[SrcBinId] = 0.f;
+    BinParent_[SrcBinId] = FlatPlacementBinId::INVALID();
+    BinHopDist_[SrcBinId] = 0;
 
     std::queue<FlatPlacementBinId> queue;
-    queue.push(src_bin_id);
+    queue.push(SrcBinId);
 
-    std::vector<FlatPlacementBinId> sink_bins;
+    std::vector<FlatPlacementBinId> SinkBins;
     PrimitiveVector demand;
-    const PrimitiveVector& starting_bin_supply = get_bin_supply(src_bin_id);
+    const PrimitiveVector& StartingBinSupply = GetBinSupply(SrcBinId);
 
-    while (!queue.empty() && demand < starting_bin_supply) {
-        FlatPlacementBinId tail_bin_id = queue.front();
+    while (!queue.empty() && demand < StartingBinSupply) {
+        FlatPlacementBinId TailBinId = queue.front();
         queue.pop();
 
-        unsigned tail_hops = bin_hop_dist_[tail_bin_id];
-        if (tail_hops >= max_hops)
+        unsigned TailHops = BinHopDist_[TailBinId];
+        if (TailHops >= MaxHops)
             continue;
 
-        for (FlatPlacementBinId neighbor_bin_id : bin_neighbors_[tail_bin_id]) {
-            if (is_visited(neighbor_bin_id))
+        for (FlatPlacementBinId NeighborBinId : BinNeighbors_[TailBinId]) {
+            if (IsVisited(NeighborBinId))
                 continue;
 
-            float cost = compute_cost(tail_bin_id, neighbor_bin_id, psi, p_placement);
+            float cost = ComputeCost(TailBinId, NeighborBinId, psi, PPlacement);
             if (std::isinf(cost))
                 continue;
 
-            mark_visited(neighbor_bin_id);
-            bin_path_cost_[neighbor_bin_id] = bin_path_cost_[tail_bin_id] + cost;
-            bin_parent_[neighbor_bin_id] = tail_bin_id;
-            bin_hop_dist_[neighbor_bin_id] = tail_hops + 1;
+            MarkVisited(NeighborBinId);
+            BinPathCost_[NeighborBinId] = BinPathCost_[TailBinId] + cost;
+            BinParent_[NeighborBinId] = TailBinId;
+            BinHopDist_[NeighborBinId] = TailHops + 1;
 
-            PrimitiveVector neighbor_demand = get_bin_demand(neighbor_bin_id);
-            neighbor_demand.project(starting_bin_supply);
-            VTR_ASSERT_DEBUG(neighbor_demand.is_non_negative());
+            PrimitiveVector NeighborDemand = GetBinDemand(NeighborBinId);
+            NeighborDemand.project(StartingBinSupply);
+            VTR_ASSERT_DEBUG(NeighborDemand.is_non_negative());
 
-            if (neighbor_demand.is_non_zero()) {
-                sink_bins.push_back(neighbor_bin_id);
-                demand += neighbor_demand;
+            if (NeighborDemand.is_non_zero()) {
+                SinkBins.push_back(NeighborBinId);
+                demand += NeighborDemand;
             } else {
-                queue.push(neighbor_bin_id);
+                queue.push(NeighborBinId);
             }
         }
     }
 
     VTR_LOGV(log_verbosity_ >= 20, "\t\tSupply of source bin: %.2f\n",
-             starting_bin_supply.manhattan_norm());
-    VTR_LOGV(log_verbosity_ >= 20, "\t\tNum sink bins: %zu\n", sink_bins.size());
+             StartingBinSupply.manhattan_norm());
+    VTR_LOGV(log_verbosity_ >= 20, "\t\tNum sink bins: %zu\n", SinkBins.size());
 
-    std::sort(sink_bins.begin(), sink_bins.end(), [&](FlatPlacementBinId a, FlatPlacementBinId b) {
-        return bin_path_cost_[a] < bin_path_cost_[b];
+    std::sort(SinkBins.begin(), SinkBins.end(), [&](FlatPlacementBinId a, FlatPlacementBinId b) {
+        return BinPathCost_[a] < BinPathCost_[b];
     });
 
     std::vector<std::vector<FlatPlacementBinId>> paths;
-    paths.reserve(sink_bins.size());
-    for (FlatPlacementBinId sink : sink_bins) {
-        paths.push_back(reconstruct_path(src_bin_id, sink));
+    paths.reserve(SinkBins.size());
+    for (FlatPlacementBinId sink : SinkBins) {
+        paths.push_back(ReconstructPath(SrcBinId, sink));
     }
     return paths;
 }
 
-void FlowBasedLegalizerOpt::flow_blocks_along_path(const std::vector<FlatPlacementBinId>& path,
-                                                   const PartialPlacement& p_placement,
+void FlowBasedLegalizerOpt::FlowBlocksAlongPath(const std::vector<FlatPlacementBinId>& path,
+                                                   const PartialPlacement& PPlacement,
                                                    float psi) {
     VTR_ASSERT(!path.empty());
-    FlatPlacementBinId src_bin_id = path[0];
+    FlatPlacementBinId SrcBinId = path[0];
     std::stack<FlatPlacementBinId> s;
-    s.push(src_bin_id);
+    s.push(SrcBinId);
 
-    size_t path_size = path.size();
-    for (size_t path_idx = 1; path_idx < path_size; path_idx++) {
-        FlatPlacementBinId sink_bin_id = path[path_idx];
-        float cost = compute_cost(src_bin_id, sink_bin_id, psi, p_placement);
+    size_t PathSize = path.size();
+    for (size_t PathIdx = 1; PathIdx < PathSize; PathIdx++) {
+        FlatPlacementBinId SinkBinId = path[PathIdx];
+        float cost = ComputeCost(SrcBinId, SinkBinId, psi, PPlacement);
         if (std::isinf(cost))
             return;
-        src_bin_id = sink_bin_id;
-        s.push(sink_bin_id);
+        SrcBinId = SinkBinId;
+        s.push(SinkBinId);
     }
 
-    FlatPlacementBinId sink_bin_id = s.top();
+    FlatPlacementBinId SinkBinId = s.top();
     s.pop();
     while (!s.empty()) {
-        src_bin_id = s.top();
+        SrcBinId = s.top();
         s.pop();
-        std::pair<APBlockId, float> p = get_min_cost_block_in_bin(src_bin_id, sink_bin_id, p_placement);
+        std::pair<APBlockId, float> p = GetMinCostBlockInBin(SrcBinId, SinkBinId, PPlacement);
         VTR_ASSERT(p.first.is_valid());
-        move_block(p.first, src_bin_id, sink_bin_id);
-        sink_bin_id = src_bin_id;
+        MoveBlock(p.first, SrcBinId, SinkBinId);
+        SinkBinId = SrcBinId;
     }
 }
 
-void FlowBasedLegalizerOpt::legalize(PartialPlacement& p_placement) {
+void FlowBasedLegalizerOpt::legalize(PartialPlacement& PPlacement) {
     VTR_LOGV(log_verbosity_ >= 10, "Running Flow-Based Opt Legalizer\n");
 
-    density_manager_->import_placement_into_bins(p_placement);
-    VTR_ASSERT_SAFE(density_manager_->verify());
-    rebuild_moveable_block_lists();
+    DensityManager_->import_placement_into_bins(PPlacement);
+    VTR_ASSERT_SAFE(DensityManager_->verify());
+    RebuildMoveableBlockLists();
 
     if (log_verbosity_ >= 15) {
         VTR_LOG("Bin utilization prior to spreading:\n");
-        density_manager_->print_bin_grid();
+        DensityManager_->print_bin_grid();
     }
 
     if (log_verbosity_ >= 10) {
@@ -1087,14 +1087,14 @@ void FlowBasedLegalizerOpt::legalize(PartialPlacement& p_placement) {
 
     size_t flowBasedIter = 0;
     while (true) {
-        if (flowBasedIter >= max_num_iterations_) {
+        if (flowBasedIter >= MaxNumIterations_) {
             VTR_LOGV(log_verbosity_ >= 10,
                      "Flow-Based Opt legalizer hit max iteration limit.\n");
             break;
         }
 
-        const std::unordered_set<FlatPlacementBinId>& overfilled_bins = density_manager_->get_overfilled_bins();
-        if (overfilled_bins.empty()) {
+        const std::unordered_set<FlatPlacementBinId>& OverfilledBins = DensityManager_->get_overfilled_bins();
+        if (OverfilledBins.empty()) {
             VTR_LOGV(log_verbosity_ >= 10,
                      "Flow-Based Opt legalizer has no overfilled tiles. No further spreading needed.\n");
             break;
@@ -1104,37 +1104,37 @@ void FlowBasedLegalizerOpt::legalize(PartialPlacement& p_placement) {
         // Heuristic hop limit that grows with psi. psi only bounds the movement
         // of one block per edge, so this can cut off paths the unlimited BFS
         // in FlowBasedLegalizer would find.
-        unsigned max_hops = std::max(1u, static_cast<unsigned>(std::ceil(std::sqrt(psi))));
+        unsigned MaxHops = std::max(1u, static_cast<unsigned>(std::ceil(std::sqrt(psi))));
 
-        std::vector<FlatPlacementBinId> overfilled_bins_vec(overfilled_bins.begin(), overfilled_bins.end());
-        std::sort(overfilled_bins_vec.begin(), overfilled_bins_vec.end(), [&](FlatPlacementBinId a, FlatPlacementBinId b) {
-            return get_bin_supply(a).manhattan_norm() < get_bin_supply(b).manhattan_norm();
+        std::vector<FlatPlacementBinId> OverfilledBinsVec(OverfilledBins.begin(), OverfilledBins.end());
+        std::sort(OverfilledBinsVec.begin(), OverfilledBinsVec.end(), [&](FlatPlacementBinId a, FlatPlacementBinId b) {
+            return GetBinSupply(a).manhattan_norm() < GetBinSupply(b).manhattan_norm();
         });
 
-        for (FlatPlacementBinId src_bin_id : overfilled_bins_vec) {
+        for (FlatPlacementBinId SrcBinId : OverfilledBinsVec) {
             // Skip bins that were already drained by earlier sources this iter.
-            if (!density_manager_->bin_is_overfilled(src_bin_id))
+            if (!DensityManager_->bin_is_overfilled(SrcBinId))
                 continue;
 
-            std::vector<std::vector<FlatPlacementBinId>> paths = get_paths(src_bin_id,
-                                                                           p_placement,
+            std::vector<std::vector<FlatPlacementBinId>> paths = GetPaths(SrcBinId,
+                                                                           PPlacement,
                                                                            static_cast<float>(psi),
-                                                                           max_hops);
+                                                                           MaxHops);
 
             VTR_LOGV(log_verbosity_ >= 20, "\tNum paths: %zu\n", paths.size());
             for (const std::vector<FlatPlacementBinId>& path : paths) {
                 VTR_LOGV(log_verbosity_ >= 30, "\t\tPath length: %zu\n", path.size());
-                if (!density_manager_->bin_is_overfilled(src_bin_id))
+                if (!DensityManager_->bin_is_overfilled(SrcBinId))
                     break;
-                flow_blocks_along_path(path, p_placement, static_cast<float>(psi));
+                FlowBlocksAlongPath(path, PPlacement, static_cast<float>(psi));
             }
         }
 
         if (log_verbosity_ >= 10) {
             print_flow_based_legalizer_status(
                 flowBasedIter,
-                overfilled_bins_vec.size(),
-                get_bin_supply(overfilled_bins_vec.back()).manhattan_norm(),
+                OverfilledBinsVec.size(),
+                GetBinSupply(OverfilledBinsVec.back()).manhattan_norm(),
                 static_cast<float>(psi));
         }
 
@@ -1149,10 +1149,10 @@ void FlowBasedLegalizerOpt::legalize(PartialPlacement& p_placement) {
 
     if (log_verbosity_ >= 15) {
         VTR_LOG("Bin utilization after spreading:\n");
-        density_manager_->print_bin_grid();
+        DensityManager_->print_bin_grid();
     }
 
-    density_manager_->export_placement_from_bins(p_placement);
+    DensityManager_->export_placement_from_bins(PPlacement);
 }
 
 float PerPrimitiveDimPrefixSum2D::get_dim_sum(PrimitiveVectorDim dim,
